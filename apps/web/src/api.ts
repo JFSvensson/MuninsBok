@@ -93,6 +93,21 @@ export type {
 } from "@muninsbok/core/api-types";
 
 const API_BASE = "/api";
+// Refresh responses can replace the httpOnly cookie even when their data is ignored.
+const pendingRefreshes = new Set<Promise<unknown>>();
+
+function trackRefresh<T>(promise: Promise<T>): Promise<T> {
+  pendingRefreshes.add(promise);
+  void promise.then(
+    () => pendingRefreshes.delete(promise),
+    () => pendingRefreshes.delete(promise),
+  );
+  return promise;
+}
+
+export async function waitForPendingRefreshes(): Promise<void> {
+  await Promise.allSettled([...pendingRefreshes]);
+}
 
 // ── Auth types ─────────────────────────────────────────────
 
@@ -196,6 +211,7 @@ async function getAuthStorage() {
 async function fetchWithAuth(url: string, options?: RequestInit): Promise<Response> {
   const storage = await getAuthStorage();
   const accessToken = storage.getAccessToken();
+  const sessionVersion = storage.getSessionVersion();
 
   const headers: Record<string, string> = {
     ...(options?.headers as Record<string, string>),
@@ -209,23 +225,34 @@ async function fetchWithAuth(url: string, options?: RequestInit): Promise<Respon
   let response = await fetch(url, { ...options, headers, credentials: "include" });
 
   // If 401 and not an auth endpoint, attempt silent refresh via httpOnly cookie
-  if (response.status === 401 && !url.includes("/auth/")) {
+  if (
+    response.status === 401 &&
+    !url.includes("/auth/") &&
+    !storage.isSessionTransitioning() &&
+    sessionVersion === storage.getSessionVersion()
+  ) {
     try {
-      const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
-        method: "POST",
-        credentials: "include",
-      });
+      const refreshRes = await trackRefresh(
+        fetch(`${API_BASE}/auth/refresh`, {
+          method: "POST",
+          credentials: "include",
+        }),
+      );
       if (refreshRes.ok) {
         const { data } = (await refreshRes.json()) as RefreshResponse;
-        storage.setTokens(data.accessToken);
-        headers["Authorization"] = `Bearer ${data.accessToken}`;
-        response = await fetch(url, { ...options, headers, credentials: "include" });
-      } else {
+        if (sessionVersion === storage.getSessionVersion()) {
+          storage.setTokens(data.accessToken);
+          headers["Authorization"] = `Bearer ${data.accessToken}`;
+          response = await fetch(url, { ...options, headers, credentials: "include" });
+        }
+      } else if (sessionVersion === storage.getSessionVersion()) {
         // Refresh failed — clear tokens (session expired)
         storage.clearTokens({ notify: true });
       }
     } catch {
-      storage.clearTokens({ notify: true });
+      if (sessionVersion === storage.getSessionVersion()) {
+        storage.clearTokens({ notify: true });
+      }
     }
   }
 
@@ -686,18 +713,25 @@ export const api = {
     }),
 
   refreshTokens: () =>
-    fetchJson<RefreshResponse>(`${API_BASE}/auth/refresh`, {
-      method: "POST",
-      body: JSON.stringify({}),
-      credentials: "include",
-    }),
+    trackRefresh(
+      fetchJson<RefreshResponse>(`${API_BASE}/auth/refresh`, {
+        method: "POST",
+        body: JSON.stringify({}),
+        credentials: "include",
+      }),
+    ),
 
   getMe: (accessToken: string) =>
     fetchJson<ApiResponse<AuthUser>>(`${API_BASE}/auth/me`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     }),
 
-  logout: () => fetchVoid(`${API_BASE}/auth/logout`, { method: "POST", body: JSON.stringify({}) }),
+  logout: (accessToken: string | null) =>
+    fetchVoid(`${API_BASE}/auth/logout`, {
+      method: "POST",
+      body: JSON.stringify({}),
+      ...(accessToken && { headers: { Authorization: `Bearer ${accessToken}` } }),
+    }),
 
   // ── Members ───────────────────────────────────────────────
 

@@ -12,6 +12,8 @@
 
 let accessToken: string | null = null;
 let sessionExpiredCallback: (() => void) | null = null;
+let sessionVersion = 0;
+let sessionTransitions = 0;
 
 /**
  * Register a callback invoked when the session expires (i.e. clearTokens
@@ -28,11 +30,30 @@ export function getAccessToken(): string | null {
   return accessToken;
 }
 
-export function setTokens(access: string): void {
+export function getSessionVersion(): number {
+  return sessionVersion;
+}
+
+// Invalidate older requests and prevent refreshes during a user change.
+export function beginSessionTransition(): () => void {
+  sessionVersion++;
+  sessionTransitions++;
+  return () => {
+    sessionTransitions--;
+  };
+}
+
+export function isSessionTransitioning(): boolean {
+  return sessionTransitions > 0;
+}
+
+export function setTokens(access: string, options?: { newSession?: boolean }): void {
+  if (options?.newSession) sessionVersion++;
   accessToken = access;
 }
 
 export function clearTokens(options?: { notify?: boolean }): void {
+  sessionVersion++;
   accessToken = null;
   if (options?.notify && sessionExpiredCallback) {
     sessionExpiredCallback();

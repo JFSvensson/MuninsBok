@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { ApiError } from "./api";
+import { beginSessionTransition, clearTokens, getAccessToken, setTokens } from "./auth-storage";
 
 describe("ApiError", () => {
   it("creates error with status, code and message", () => {
@@ -84,6 +85,7 @@ describe("fetchJson", () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    clearTokens();
   });
 
   it("throws ApiError on non-ok response", async () => {
@@ -110,5 +112,97 @@ describe("fetchJson", () => {
     const result = await api.getOrganizations();
 
     expect(result).toEqual(mockData);
+  });
+
+  it("does not refresh an old request after a different user logs in", async () => {
+    let respond: (response: Response) => void = () => {
+      throw new Error("Missing resolver");
+    };
+    vi.mocked(globalThis.fetch).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          respond = resolve;
+        }),
+    );
+    setTokens("user-a", { newSession: true });
+    const { api } = await import("./api");
+    const request = api.getOrganizations();
+    await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledOnce());
+    setTokens("user-b", { newSession: true });
+    respond(new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 }));
+
+    await expect(request).rejects.toBeInstanceOf(ApiError);
+    expect(globalThis.fetch).toHaveBeenCalledOnce();
+    expect(getAccessToken()).toBe("user-b");
+  });
+
+  it.each([true, false])(
+    "ignores a pending old-session refresh (success: %s)",
+    async (succeeds) => {
+      let respond: (response: Response) => void = () => {
+        throw new Error("Missing resolver");
+      };
+      vi.mocked(globalThis.fetch)
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 }),
+        )
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              respond = resolve;
+            }),
+        );
+      setTokens("user-a", { newSession: true });
+      const { api } = await import("./api");
+      const request = api.getOrganizations();
+      await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
+      setTokens("user-b", { newSession: true });
+      respond(
+        succeeds
+          ? new Response(JSON.stringify({ data: { accessToken: "refreshed-a" } }), { status: 200 })
+          : new Response(null, { status: 401 }),
+      );
+
+      await expect(request).rejects.toBeInstanceOf(ApiError);
+      expect(getAccessToken()).toBe("user-b");
+      expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("does not start a refresh while a new login is in progress", async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 }),
+    );
+    const endTransition = beginSessionTransition();
+    try {
+      const { api } = await import("./api");
+      await expect(api.getOrganizations()).rejects.toBeInstanceOf(ApiError);
+      expect(globalThis.fetch).toHaveBeenCalledOnce();
+    } finally {
+      endTransition();
+    }
+  });
+
+  it("waits for an in-flight refresh response before a new session", async () => {
+    let respond: (response: Response) => void = () => {
+      throw new Error("Missing resolver");
+    };
+    vi.mocked(globalThis.fetch).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          respond = resolve;
+        }),
+    );
+    const { api, waitForPendingRefreshes } = await import("./api");
+    const refresh = api.refreshTokens();
+    await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledOnce());
+    const finished = vi.fn();
+    const waiting = waitForPendingRefreshes().then(finished);
+    await Promise.resolve();
+    expect(finished).not.toHaveBeenCalled();
+    respond(new Response(JSON.stringify({ data: { accessToken: "old" } }), { status: 200 }));
+    await refresh;
+    await waiting;
+    expect(finished).toHaveBeenCalledOnce();
   });
 });
