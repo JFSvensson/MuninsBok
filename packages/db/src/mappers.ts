@@ -1,4 +1,5 @@
 import type { Prisma } from "./generated/prisma/client.js";
+import { VAT_BOXES } from "@muninsbok/core/types";
 import type {
   Organization as CoreOrganization,
   FiscalYear as CoreFiscalYear,
@@ -71,11 +72,14 @@ export function toFiscalYear(fy: Prisma.FiscalYearGetPayload<{}>): CoreFiscalYea
  */
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- Prisma GetPayload generic
 export function toAccount(account: Prisma.AccountGetPayload<{}>): CoreAccount {
+  const vatBox = VAT_BOXES.find((box) => box === account.vatBox) ?? null;
+  if (account.vatBox && !vatBox) throw new Error(`Ogiltig momskoppling: ${account.vatBox}`);
   return {
     number: account.number,
     name: account.name,
     type: account.type as AccountType,
     isVatAccount: account.isVatAccount,
+    vatBox,
     isActive: account.isActive,
   };
 }

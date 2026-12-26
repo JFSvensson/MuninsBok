@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../test/test-utils";
 
@@ -158,5 +158,25 @@ describe("AccountList", () => {
     renderWithProviders(<AccountList />);
     await screen.findByText("1930");
     expect(screen.getByText("Visa inaktiva")).toBeInTheDocument();
+  });
+
+  it("saves a user-selected VAT box for a new account", async () => {
+    mockGetAccounts.mockResolvedValue(baseAccounts);
+    mockCreateAccount.mockResolvedValue({});
+    const user = userEvent.setup();
+    renderWithProviders(<AccountList />);
+    await screen.findByText("1930");
+    await user.click(screen.getByText("+ Nytt konto"));
+    await user.type(screen.getByLabelText("Kontonummer"), "2692");
+    await user.type(screen.getByLabelText("Kontonamn"), "Eget momskonto");
+    await user.click(screen.getByLabelText("Momskonto"));
+    await user.selectOptions(screen.getByLabelText("Momskoppling"), "31");
+    await user.click(screen.getByRole("button", { name: "Skapa konto" }));
+    await waitFor(() =>
+      expect(mockCreateAccount).toHaveBeenCalledWith(
+        "org-1",
+        expect.objectContaining({ number: "2692", isVatAccount: true, vatBox: "31" }),
+      ),
+    );
   });
 });

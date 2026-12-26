@@ -85,6 +85,7 @@ export interface VatReport {
   totalInputVat: number;
   /** Kronor */
   vatPayable: number;
+  unmappedAccounts: string[];
   generatedAt: string;
 }
 
@@ -254,6 +255,7 @@ export interface SkVatDeclarationResponse {
   ruta50: number;
   /** Non-zero boxes for UI rendering */
   boxes: SkVatBoxResponse[];
+  unmappedAccounts: string[];
   generatedAt: string;
 }
 

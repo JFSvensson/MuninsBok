@@ -118,4 +118,12 @@ describe("VatDeclaration", () => {
     expect(screen.getByText("Exportera PDF")).toBeInTheDocument();
     expect(screen.getByText("Skriv ut")).toBeInTheDocument();
   });
+
+  it("warns when used VAT accounts have no mapping", async () => {
+    mockGetVatDeclaration.mockResolvedValue({
+      data: { ...sampleDeclaration.data, unmappedAccounts: ["2692"] },
+    });
+    renderWithProviders(<VatDeclaration />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("2692");
+  });
 });

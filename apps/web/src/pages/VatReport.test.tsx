@@ -66,8 +66,25 @@ describe("VatReport", () => {
     mockGetVatReport.mockResolvedValue({
       data: { outputVat: [], inputVat: [], totalOutputVat: 0, totalInputVat: 0, vatPayable: 0 },
     });
+
     renderWithProviders(<VatReport />);
     expect(await screen.findByText(/Inga momstransaktioner/)).toBeInTheDocument();
+  });
+
+  it("shows a warning instead of an empty report when only unmapped VAT is present", async () => {
+    mockGetVatReport.mockResolvedValue({
+      data: {
+        outputVat: [],
+        inputVat: [],
+        totalOutputVat: 0,
+        totalInputVat: 0,
+        vatPayable: 0,
+        unmappedAccounts: ["2691"],
+      },
+    });
+    renderWithProviders(<VatReport />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("2691");
+    expect(screen.queryByText(/Inga momstransaktioner/)).not.toBeInTheDocument();
   });
 
   it("renders heading", async () => {

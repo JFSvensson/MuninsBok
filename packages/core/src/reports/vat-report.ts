@@ -4,14 +4,6 @@ import type { Voucher } from "../types/voucher.js";
 /**
  * VAT Report (Momsrapport / Skattedeklaration moms)
  *
- * Aggregates Swedish VAT accounts from BAS 2024 simplified:
- *  - 2610 Utgående moms 25%
- *  - 2620 Utgående moms 12%
- *  - 2630 Utgående moms 6%
- *  - 2640 Ingående moms
- *  - 2650 Redovisningskonto moms
- *  - 1650 Momsfordran
- *
  * All amounts in ören.
  */
 
@@ -32,20 +24,14 @@ export interface VatReport {
   readonly totalInputVat: number;
   /** Moms att betala (positive) eller fordran (negative) */
   readonly vatPayable: number;
+  readonly unmappedAccounts: readonly string[];
   readonly generatedAt: Date;
 }
-
-/** Accounts for output VAT (utgående moms) */
-const OUTPUT_VAT_ACCOUNTS = ["2610", "2620", "2630"];
-
-/** Accounts for input VAT (ingående moms) */
-const INPUT_VAT_ACCOUNTS = ["2640"];
 
 /**
  * Calculate VAT report from vouchers and accounts.
  *
- * Output VAT (2610-2630) has a natural credit balance → positive = moms att betala.
- * Input VAT (2640) has a natural debit balance → we show as positive (avdragsgill moms).
+ * Account classifications determine which balances belong in the report.
  */
 export function calculateVatReport(
   vouchers: readonly Voucher[],
@@ -55,9 +41,11 @@ export function calculateVatReport(
 
   // Aggregate credit - debit per account
   const balances = new Map<string, number>();
+  const usedAccounts = new Set<string>();
 
   for (const voucher of vouchers) {
     for (const line of voucher.lines) {
+      if (line.debit !== 0 || line.credit !== 0) usedAccounts.add(line.accountNumber);
       const existing = balances.get(line.accountNumber) ?? 0;
       balances.set(line.accountNumber, existing + line.credit - line.debit);
     }
@@ -65,13 +53,15 @@ export function calculateVatReport(
 
   // Build output VAT rows
   const outputVat: VatReportRow[] = [];
-  for (const accNum of OUTPUT_VAT_ACCOUNTS) {
+  for (const account of accounts.filter(
+    (a) => a.vatBox && a.vatBox !== "48" && a.vatBox !== "EXCLUDED",
+  )) {
+    const accNum = account.number;
     const balance = balances.get(accNum);
     if (balance != null && balance !== 0) {
-      const account = accountMap.get(accNum);
       outputVat.push({
         accountNumber: accNum,
-        accountName: account?.name ?? "Okänt konto",
+        accountName: account.name,
         amount: balance, // credit balance is positive
       });
     }
@@ -81,13 +71,13 @@ export function calculateVatReport(
 
   // Build input VAT rows (debit balance → negate to show positive)
   const inputVat: VatReportRow[] = [];
-  for (const accNum of INPUT_VAT_ACCOUNTS) {
+  for (const account of accounts.filter((a) => a.vatBox === "48")) {
+    const accNum = account.number;
     const balance = balances.get(accNum);
     if (balance != null && balance !== 0) {
-      const account = accountMap.get(accNum);
       inputVat.push({
         accountNumber: accNum,
-        accountName: account?.name ?? "Okänt konto",
+        accountName: account.name,
         amount: -balance, // debit balance stored negative, show positive
       });
     }
@@ -105,6 +95,12 @@ export function calculateVatReport(
     inputVat,
     totalInputVat,
     vatPayable,
+    unmappedAccounts: [...usedAccounts]
+      .filter((number) => {
+        const account = accountMap.get(number);
+        return !account || (account.isVatAccount && !account.vatBox);
+      })
+      .sort(),
     generatedAt: new Date(),
   };
 }

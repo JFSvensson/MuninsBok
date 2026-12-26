@@ -15,12 +15,28 @@ export const ACCOUNT_NUMBER_PATTERN = /^[1-8]\d{3}$/;
 export const ACCOUNT_NUMBER_MIN = 1000;
 export const ACCOUNT_NUMBER_MAX = 8999;
 
+export const VAT_BOXES = [
+  "10",
+  "11",
+  "12",
+  "30",
+  "31",
+  "32",
+  "33",
+  "48",
+  "50",
+  "EXCLUDED",
+] as const;
+export type VatBox = (typeof VAT_BOXES)[number];
+
 export interface Account {
   readonly number: string; // 4-siffrig kontokod
   readonly name: string;
   readonly type: AccountType;
   /** Om kontot är ett momskonto */
   readonly isVatAccount: boolean;
+  /** Momsdeklarationsruta eller uttryckligt undantag; null betyder ej klassificerad. */
+  readonly vatBox?: VatBox | null;
   /** Om kontot är aktivt och kan användas */
   readonly isActive: boolean;
 }
@@ -30,12 +46,14 @@ export interface CreateAccountInput {
   readonly name: string;
   readonly type: AccountType;
   readonly isVatAccount?: boolean;
+  readonly vatBox?: VatBox | null;
 }
 
 export interface UpdateAccountInput {
   readonly name?: string;
   readonly type?: AccountType;
   readonly isVatAccount?: boolean;
+  readonly vatBox?: VatBox | null;
 }
 
 export interface AccountError {

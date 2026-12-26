@@ -21,6 +21,20 @@ const TYPE_LABELS: Record<Account["type"], string> = {
   EXPENSE: "Kostnad",
 };
 
+const VAT_OPTIONS = [
+  { value: "", label: "Ej klassificerad" },
+  { value: "10", label: "Ruta 10 – utgående moms 25 %" },
+  { value: "11", label: "Ruta 11 – utgående moms 12 %" },
+  { value: "12", label: "Ruta 12 – utgående moms 6 %" },
+  { value: "30", label: "Ruta 30 – moms på varuinköp från EU" },
+  { value: "31", label: "Ruta 31 – moms på tjänsteinköp från EU" },
+  { value: "32", label: "Ruta 32 – moms på varuinköp i Sverige" },
+  { value: "33", label: "Ruta 33 – moms på tjänsteinköp i Sverige eller utanför EU" },
+  { value: "48", label: "Ruta 48 – ingående moms" },
+  { value: "50", label: "Ruta 50 – moms på import" },
+  { value: "EXCLUDED", label: "Ingår inte i momsdeklarationen" },
+] as const;
+
 export function AccountList() {
   const { organization } = useOrganization();
   const queryClient = useQueryClient();
@@ -35,12 +49,14 @@ export function AccountList() {
   const [newName, setNewName] = useState("");
   const [newType, setNewType] = useState<Account["type"]>("EXPENSE");
   const [newIsVat, setNewIsVat] = useState(false);
+  const [newVatBox, setNewVatBox] = useState<NonNullable<Account["vatBox"]> | "">("");
   const [formError, setFormError] = useState<string | null>(null);
 
   // Edit account form state
   const [editName, setEditName] = useState("");
   const [editType, setEditType] = useState<Account["type"]>("EXPENSE");
   const [editIsVat, setEditIsVat] = useState(false);
+  const [editVatBox, setEditVatBox] = useState<NonNullable<Account["vatBox"]> | "">("");
   const [editError, setEditError] = useState<string | null>(null);
 
   const { data, isLoading, error } = useQuery({
@@ -56,13 +72,17 @@ export function AccountList() {
         name: newName,
         type: newType,
         isVatAccount: newIsVat,
+        vatBox: newIsVat ? newVatBox || null : null,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["accounts", organization?.id] });
+      queryClient.invalidateQueries({ queryKey: ["vat-report", organization?.id] });
+      queryClient.invalidateQueries({ queryKey: ["vat-declaration", organization?.id] });
       setNewNumber("");
       setNewName("");
       setNewType("EXPENSE");
       setNewIsVat(false);
+      setNewVatBox("");
       setShowCreateForm(false);
       setFormError(null);
     },
@@ -80,10 +100,17 @@ export function AccountList() {
   const updateMutation = useMutation({
     mutationFn: (params: {
       accountNumber: string;
-      data: { name?: string; type?: Account["type"]; isVatAccount?: boolean };
+      data: {
+        name?: string;
+        type?: Account["type"];
+        isVatAccount?: boolean;
+        vatBox?: Account["vatBox"];
+      };
     }) => api.updateAccount(defined(organization).id, params.accountNumber, params.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["accounts", organization?.id] });
+      queryClient.invalidateQueries({ queryKey: ["vat-report", organization?.id] });
+      queryClient.invalidateQueries({ queryKey: ["vat-declaration", organization?.id] });
       setEditingAccount(null);
       setEditError(null);
     },
@@ -94,7 +121,8 @@ export function AccountList() {
     setEditingAccount(account.number);
     setEditName(account.name);
     setEditType(account.type);
-    setEditIsVat(account.isVatAccount);
+    setEditIsVat(account.isVatAccount || !!account.vatBox);
+    setEditVatBox(account.vatBox ?? "");
     setEditError(null);
   };
 
@@ -120,6 +148,9 @@ export function AccountList() {
           {showCreateForm ? "Stäng" : "+ Nytt konto"}
         </button>
       </div>
+      <p>
+        En momskoppling gäller hela kontot. Använd separata konton när belopp ska till olika rutor.
+      </p>
 
       {showCreateForm && (
         <div
@@ -187,6 +218,21 @@ export function AccountList() {
                 />
                 Momskonto
               </label>
+              {newIsVat && (
+                <label>
+                  Momskoppling
+                  <select
+                    value={newVatBox}
+                    onChange={(e) => setNewVatBox(e.target.value as typeof newVatBox)}
+                  >
+                    {VAT_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <div style={{ marginLeft: "auto" }}>
                 <button type="submit" disabled={createMutation.isPending}>
                   {createMutation.isPending ? "Skapar..." : "Skapa konto"}
@@ -285,6 +331,21 @@ export function AccountList() {
                         onChange={(e) => setEditIsVat(e.target.checked)}
                         style={{ width: "auto" }}
                       />
+                      {editIsVat && (
+                        <label>
+                          Momskoppling
+                          <select
+                            value={editVatBox}
+                            onChange={(e) => setEditVatBox(e.target.value as typeof editVatBox)}
+                          >
+                            {VAT_OPTIONS.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                     </td>
                     <td>{account.isActive ? "Aktiv" : "Inaktiv"}</td>
                     <td>
@@ -297,7 +358,12 @@ export function AccountList() {
                             setEditError(null);
                             updateMutation.mutate({
                               accountNumber: account.number,
-                              data: { name: editName, type: editType, isVatAccount: editIsVat },
+                              data: {
+                                name: editName,
+                                type: editType,
+                                isVatAccount: editIsVat,
+                                vatBox: editIsVat ? editVatBox || null : null,
+                              },
                             });
                           }}
                         >
@@ -323,7 +389,12 @@ export function AccountList() {
                   <>
                     <td>{account.name}</td>
                     <td>{TYPE_LABELS[account.type]}</td>
-                    <td>{account.isVatAccount ? "Ja" : "Nej"}</td>
+                    <td>
+                      {account.isVatAccount || account.vatBox
+                        ? VAT_OPTIONS.find((option) => option.value === (account.vatBox ?? ""))
+                            ?.label
+                        : "Nej"}
+                    </td>
                     <td>{account.isActive ? "Aktiv" : "Inaktiv"}</td>
                     <td>
                       <div className="flex gap-1">

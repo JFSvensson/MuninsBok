@@ -142,6 +142,7 @@ describe("calculateVatReport", () => {
       name: "Utgående moms 25%",
       type: "LIABILITY",
       isVatAccount: true,
+      vatBox: "10",
       isActive: true,
     },
     {
@@ -149,6 +150,7 @@ describe("calculateVatReport", () => {
       name: "Utgående moms 12%",
       type: "LIABILITY",
       isVatAccount: true,
+      vatBox: "11",
       isActive: true,
     },
     {
@@ -156,6 +158,7 @@ describe("calculateVatReport", () => {
       name: "Ingående moms",
       type: "LIABILITY",
       isVatAccount: true,
+      vatBox: "48",
       isActive: true,
     },
     { number: "4000", name: "Inköp", type: "EXPENSE", isVatAccount: false, isActive: true },
@@ -240,6 +243,36 @@ describe("calculateVatReport", () => {
       expect.objectContaining({ accountNumber: "2640", amount: 2000 }),
     );
     expect(result.totalInputVat).toBe(2000);
+  });
+
+  it("includes posted input VAT on 2641 alongside 2640", () => {
+    const account: Account = {
+      number: "2641",
+      name: "Debiterad ingående moms",
+      type: "LIABILITY",
+      isVatAccount: true,
+      vatBox: "48",
+      isActive: true,
+    };
+    const vouchers = vatVouchers.map((voucher) =>
+      voucher.id === "vv3"
+        ? {
+            ...voucher,
+            lines: [
+              ...voucher.lines,
+              { id: "vl10", voucherId: voucher.id, accountNumber: "2641", debit: 500, credit: 0 },
+              { id: "vl11", voucherId: voucher.id, accountNumber: "2440", debit: 0, credit: 500 },
+            ],
+          }
+        : voucher,
+    );
+    const result = calculateVatReport(vouchers, [...vatAccounts, account]);
+    expect(result.inputVat).toEqual([
+      expect.objectContaining({ accountNumber: "2640", amount: 2000 }),
+      expect.objectContaining({ accountNumber: "2641", accountName: account.name, amount: 500 }),
+    ]);
+    expect(result.totalInputVat).toBe(2500);
+    expect(result.vatPayable).toBe(1200);
   });
 
   it("should calculate VAT payable correctly", () => {

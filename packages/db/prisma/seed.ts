@@ -13,6 +13,7 @@
  */
 import { PrismaClient } from "../src/generated/prisma/client.js";
 import { PrismaPg } from "@prisma/adapter-pg";
+import type { CreateAccountInput } from "@muninsbok/core/types";
 
 const connectionString = process.env["DATABASE_URL"];
 if (!connectionString) {
@@ -43,12 +44,7 @@ const SEED_ORG = {
 };
 
 /** Minimal chart of accounts for a meaningful demo. */
-const SEED_ACCOUNTS: {
-  number: string;
-  name: string;
-  type: "ASSET" | "LIABILITY" | "EQUITY" | "REVENUE" | "EXPENSE";
-  isVatAccount?: boolean;
-}[] = [
+const SEED_ACCOUNTS: CreateAccountInput[] = [
   // Tillgångar
   { number: "1510", name: "Kundfordringar", type: "ASSET" },
   { number: "1910", name: "Kassa", type: "ASSET" },
@@ -56,8 +52,14 @@ const SEED_ACCOUNTS: {
   { number: "1940", name: "Placeringskonto", type: "ASSET" },
   // Skulder
   { number: "2440", name: "Leverantörsskulder", type: "LIABILITY" },
-  { number: "2610", name: "Utgående moms 25%", type: "LIABILITY", isVatAccount: true },
-  { number: "2640", name: "Ingående moms", type: "LIABILITY", isVatAccount: true },
+  {
+    number: "2610",
+    name: "Utgående moms 25%",
+    type: "LIABILITY",
+    isVatAccount: true,
+    vatBox: "10",
+  },
+  { number: "2640", name: "Ingående moms", type: "LIABILITY", isVatAccount: true, vatBox: "48" },
   { number: "2710", name: "Personalens källskatt", type: "LIABILITY" },
   { number: "2730", name: "Arbetsgivaravgifter, skuld", type: "LIABILITY" },
   // Eget kapital
@@ -107,6 +109,7 @@ async function main(): Promise<void> {
         name: a.name,
         type: a.type,
         isVatAccount: a.isVatAccount ?? false,
+        vatBox: a.vatBox ?? null,
       })),
     });
   }

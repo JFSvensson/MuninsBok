@@ -91,6 +91,7 @@ export async function reportRoutes(fastify: FastifyInstance) {
     inputVat: report.inputVat.map((row) => ({ ...row, amount: öreToKronor(row.amount) })),
     totalInputVat: öreToKronor(report.totalInputVat),
     vatPayable: öreToKronor(report.vatPayable),
+    unmappedAccounts: report.unmappedAccounts,
     generatedAt: report.generatedAt,
   }));
 
@@ -130,6 +131,7 @@ export async function reportRoutes(fastify: FastifyInstance) {
         label: b.label,
         amount: toWholeKronor(b.amount),
       })),
+      unmappedAccounts: decl.unmappedAccounts,
       generatedAt: decl.generatedAt,
     };
   });

@@ -4,6 +4,7 @@ import { DateFilter } from "../components/DateFilter";
 import { ReportPageTemplate } from "../components/ReportPageTemplate";
 import { useReportQuery } from "../hooks/useReportQuery";
 import { toCsv, downloadCsv } from "../utils/csv";
+import { VatMappingWarning } from "../components/VatMappingWarning";
 
 // ── SKV box layout (section → boxes) ────────────────────────
 
@@ -113,10 +114,19 @@ export function VatDeclaration() {
   );
 
   const decl = data?.data;
+  const unmapped = decl?.unmappedAccounts ?? [];
 
   const handleExportCsv = () => {
     if (!decl) return;
     const rows: string[][] = [];
+    rows.push(["", "VARNING: Rapporten omfattar även utkast.", ""]);
+    if (unmapped.length)
+      rows.push(["", `VARNING: Momskoppling saknas för ${unmapped.join(", ")}`, ""]);
+    rows.push([
+      "",
+      "Kontrollera alla underlag: ruta 05 är beräknad och vissa rutor fylls inte automatiskt.",
+      "",
+    ]);
     for (const section of SECTIONS) {
       rows.push([section.title, "", ""]);
       for (const boxDef of section.boxes) {
@@ -140,12 +150,15 @@ export function VatDeclaration() {
       className="skv-declaration"
       titleExtra={
         <p style={{ color: "var(--color-text-muted)", fontSize: "0.85rem", margin: 0 }}>
-          Skattedeklaration för moms. Belopp i hela kronor.
+          Belopp i hela kronor. Rapporten omfattar även utkast. Ruta 05 beräknas från momsbelopp;
+          försäljning, inköpsunderlag och övriga rutor måste kontrolleras och kan behöva fyllas i
+          separat.
         </p>
       }
       actions={
         decl && (
           <>
+            <VatMappingWarning accounts={unmapped} />
             <button className="secondary" onClick={handleExportCsv}>
               Exportera CSV
             </button>
@@ -161,6 +174,7 @@ export function VatDeclaration() {
                   fiscalYear
                     ? `${new Date(fiscalYear.startDate).toLocaleDateString("sv-SE")} – ${new Date(fiscalYear.endDate).toLocaleDateString("sv-SE")}`
                     : "",
+                  unmapped,
                 );
               }}
             >

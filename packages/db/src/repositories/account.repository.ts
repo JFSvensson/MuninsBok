@@ -76,6 +76,7 @@ export class AccountRepository implements IAccountRepository {
         name: input.name.trim(),
         type: input.type,
         isVatAccount: input.isVatAccount ?? false,
+        vatBox: input.vatBox ?? null,
         isActive: true,
       },
     });
@@ -91,6 +92,7 @@ export class AccountRepository implements IAccountRepository {
         name: input.name,
         type: input.type,
         isVatAccount: input.isVatAccount ?? false,
+        vatBox: input.vatBox ?? null,
         isActive: true,
       })),
       skipDuplicates: true,
@@ -139,6 +141,7 @@ export class AccountRepository implements IAccountRepository {
         ...(input.name != null && { name: input.name.trim() }),
         ...(input.type != null && { type: input.type }),
         ...(input.isVatAccount != null && { isVatAccount: input.isVatAccount }),
+        ...(input.vatBox !== undefined && { vatBox: input.vatBox }),
       },
     });
 

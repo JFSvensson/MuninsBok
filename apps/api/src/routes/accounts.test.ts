@@ -66,6 +66,26 @@ describe("Account routes", () => {
   });
 
   describe("POST /:orgId/accounts", () => {
+    it("validates and forwards the selected VAT box", async () => {
+      repos.accounts.create.mockResolvedValue({ ok: true, value: sampleAccount });
+      const payload = {
+        number: "2691",
+        name: "Moms",
+        type: "LIABILITY",
+        isVatAccount: true,
+        vatBox: "31",
+      };
+      const res = await app.inject({ method: "POST", url: baseUrl, payload });
+      expect(res.statusCode).toBe(201);
+      expect(repos.accounts.create).toHaveBeenCalledWith(orgId, payload);
+      const invalid = await app.inject({
+        method: "POST",
+        url: baseUrl,
+        payload: { ...payload, vatBox: "49" },
+      });
+      expect(invalid.statusCode).toBe(400);
+    });
+
     it("creates account with valid data", async () => {
       repos.accounts.create.mockResolvedValue({ ok: true, value: sampleAccount });
 
@@ -137,6 +157,19 @@ describe("Account routes", () => {
   });
 
   describe("PUT /:orgId/accounts/:accountNumber", () => {
+    it("allows a VAT mapping to be changed or cleared", async () => {
+      repos.accounts.update.mockResolvedValue({ ok: true, value: sampleAccount });
+      for (const vatBox of ["48", null]) {
+        const res = await app.inject({
+          method: "PUT",
+          url: `${baseUrl}/1930`,
+          payload: { vatBox },
+        });
+        expect(res.statusCode).toBe(200);
+        expect(repos.accounts.update).toHaveBeenLastCalledWith(orgId, "1930", { vatBox });
+      }
+    });
+
     it("updates account name", async () => {
       repos.accounts.update.mockResolvedValue({
         ok: true,

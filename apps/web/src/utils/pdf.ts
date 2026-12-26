@@ -369,6 +369,7 @@ export function exportVatReportPdf(
     totalOutputVat: number;
     totalInputVat: number;
     vatPayable: number;
+    unmappedAccounts?: readonly string[];
   },
   orgName: string,
   period: string,
@@ -381,6 +382,15 @@ export function exportVatReportPdf(
   });
 
   const body: RowInput[] = [];
+  body.push([{ content: "VARNING: Rapporten omfattar även utkast.", colSpan: 3 }]);
+  if (report.unmappedAccounts?.length) {
+    body.push([
+      {
+        content: `VARNING: Momskoppling saknas för ${report.unmappedAccounts.join(", ")}`,
+        colSpan: 3,
+      },
+    ]);
+  }
 
   if (report.outputVat.length > 0) {
     body.push([{ content: "Utgående moms", colSpan: 3, styles: { fontStyle: "bold" as const } }]);
@@ -917,6 +927,7 @@ export function exportVatDeclarationPdf(
   ruta49: number,
   orgName: string,
   period: string,
+  unmappedAccounts: readonly string[] = [],
 ) {
   const { doc, startY } = createReportPdf({
     title: "Momsdeklaration — SKV 4700",
@@ -926,6 +937,19 @@ export function exportVatDeclarationPdf(
   });
 
   const body: RowInput[] = [];
+  body.push([{ content: "VARNING: Rapporten omfattar även utkast.", colSpan: 3 }]);
+  if (unmappedAccounts.length) {
+    body.push([
+      { content: `VARNING: Momskoppling saknas för ${unmappedAccounts.join(", ")}`, colSpan: 3 },
+    ]);
+  }
+  body.push([
+    {
+      content:
+        "Kontrollera underlaget. Ruta 05 är beräknad och vissa rutor fylls inte automatiskt.",
+      colSpan: 3,
+    },
+  ]);
 
   for (const section of sections) {
     body.push([{ content: section.title, colSpan: 3, styles: { fontStyle: "bold" as const } }]);

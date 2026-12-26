@@ -1,3 +1,5 @@
+import type { VatBox } from "../types/account.js";
+
 /**
  * API contract types for entity resources.
  *
@@ -29,6 +31,7 @@ export interface Account {
   name: string;
   type: "ASSET" | "LIABILITY" | "EQUITY" | "REVENUE" | "EXPENSE";
   isVatAccount: boolean;
+  vatBox?: VatBox | null;
   isActive: boolean;
 }
 

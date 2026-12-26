@@ -39,10 +39,11 @@ export async function accountRoutes(fastify: FastifyInstance) {
   fastify.post<{ Params: { orgId: string } }>("/:orgId/accounts", async (request, reply) => {
     const parsed = parseBody(createAccountSchema, request.body);
 
-    const { isVatAccount, ...rest } = parsed;
+    const { isVatAccount, vatBox, ...rest } = parsed;
     const result = await accountRepo.create(request.params.orgId, {
       ...rest,
       ...(isVatAccount != null && { isVatAccount }),
+      ...(vatBox !== undefined && { vatBox }),
     });
 
     if (!result.ok) {
@@ -73,11 +74,12 @@ export async function accountRoutes(fastify: FastifyInstance) {
     async (request, reply) => {
       const parsed = parseBody(updateAccountSchema, request.body);
 
-      const { name, type, isVatAccount } = parsed;
+      const { name, type, isVatAccount, vatBox } = parsed;
       const result = await accountRepo.update(request.params.orgId, request.params.accountNumber, {
         ...(name != null && { name }),
         ...(type != null && { type }),
         ...(isVatAccount != null && { isVatAccount }),
+        ...(vatBox !== undefined && { vatBox }),
       });
 
       if (!result.ok) {

@@ -46,6 +46,14 @@ Målet är att göra bokföring **enkel, transparent och självhostbar** — uta
 - CSV-export och utskrift på alla rapporter
 - PDF-export (råbalans, resultaträkning, balansräkning, momsrapport, huvudbok, bokslut, grundbok, kontoanalys, budget vs utfall, SKV 4700)
 
+Momskonton kopplas till en deklarationsruta eller undantas i kontoplanen. Använd separata
+konton för belopp som ska till olika rutor. Använda momskonton utan koppling ger en
+varning i momsrapport och momsdeklaration. Vid uppgradering kompletteras befintliga
+organisationer med vissa vanliga momskonton utan att befintliga konton skrivs över;
+kontrollera deras kopplingar efter databasmigreringen. Rapporterna omfattar även utkast.
+Ruta 05 uppskattas från momsbelopp och flera försäljnings- och inköpsunderlag fylls inte
+i automatiskt. Kontrollera alltid samtliga rutor och underlag innan deklaration.
+
 ### Årsbokslut
 - Boksluts-förhandsvisning — visar exakt vilka bokslutsposter som skapas innan du stänger
 - Automatisk nollställning av resultaträkningskonton mot 2099 (Årets resultat)

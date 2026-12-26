@@ -381,6 +381,7 @@ export const api = {
       name: string;
       type: Account["type"];
       isVatAccount?: boolean;
+      vatBox?: Account["vatBox"];
     },
   ) =>
     fetchJson<ApiResponse<Account>>(`${API_BASE}/organizations/${orgId}/accounts`, {
@@ -526,6 +527,7 @@ export const api = {
       name?: string;
       type?: Account["type"];
       isVatAccount?: boolean;
+      vatBox?: Account["vatBox"];
     },
   ) =>
     fetchJson<ApiResponse<Account>>(

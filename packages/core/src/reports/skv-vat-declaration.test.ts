@@ -13,6 +13,7 @@ const accounts: Account[] = [
     name: "Utgående moms 25%",
     type: "LIABILITY",
     isVatAccount: true,
+    vatBox: "10",
     isActive: true,
   },
   {
@@ -20,6 +21,7 @@ const accounts: Account[] = [
     name: "Utgående moms 12%",
     type: "LIABILITY",
     isVatAccount: true,
+    vatBox: "11",
     isActive: true,
   },
   {
@@ -27,9 +29,25 @@ const accounts: Account[] = [
     name: "Utgående moms 6%",
     type: "LIABILITY",
     isVatAccount: true,
+    vatBox: "12",
     isActive: true,
   },
-  { number: "2640", name: "Ingående moms", type: "LIABILITY", isVatAccount: true, isActive: true },
+  {
+    number: "2640",
+    name: "Ingående moms",
+    type: "LIABILITY",
+    isVatAccount: true,
+    vatBox: "48",
+    isActive: true,
+  },
+  {
+    number: "2641",
+    name: "Debiterad ingående moms",
+    type: "LIABILITY",
+    isVatAccount: true,
+    vatBox: "48",
+    isActive: true,
+  },
   {
     number: "3001",
     name: "Försäljning 25% moms",
@@ -180,10 +198,105 @@ describe("calculateSkVatDeclaration", () => {
       expect(result.ruta48).toBe(2000);
     });
 
+    it("maps custom account numbers to their configured boxes and reports unmapped accounts", () => {
+      const configured: Account[] = [
+        ...accounts,
+        {
+          number: "2691",
+          name: "EU-moms",
+          type: "LIABILITY",
+          isVatAccount: true,
+          vatBox: "31",
+          isActive: true,
+        },
+        {
+          number: "2692",
+          name: "Egen moms",
+          type: "LIABILITY",
+          isVatAccount: true,
+          vatBox: "48",
+          isActive: false,
+        },
+        {
+          number: "2693",
+          name: "Saknar koppling",
+          type: "LIABILITY",
+          isVatAccount: true,
+          isActive: true,
+        },
+        {
+          number: "2694",
+          name: "Avräkning",
+          type: "LIABILITY",
+          isVatAccount: true,
+          vatBox: "EXCLUDED",
+          isActive: true,
+        },
+      ];
+      const voucher = makeVoucher("custom", 1, "Moms", "2025-02-01", [
+        { acc: "2691", debit: 0, credit: 5000 },
+        { acc: "2692", debit: 5000, credit: 0 },
+        { acc: "2693", debit: 100, credit: 100 },
+        { acc: "2694", debit: 0, credit: 100 },
+        { acc: "1910", debit: 100, credit: 0 },
+      ]);
+      const result = calculateSkVatDeclaration([voucher], configured);
+      expect(result.ruta31).toBe(5000);
+      expect(result.ruta48).toBe(5000);
+      expect(result.ruta49).toBe(0);
+      expect(result.unmappedAccounts).toEqual(["2693"]);
+    });
+
     it("calculates net VAT (ruta 49 = output − input)", () => {
       const result = calculateSkVatDeclaration(vouchers, accounts);
       // 2500 utgående − 2000 ingående = 500 att betala
       expect(result.ruta49).toBe(500);
+    });
+
+    it("includes 2641 when it is the only input VAT account used", () => {
+      const purchase = makeVoucher("v3", 3, "Inköp", "2025-01-26", [
+        { acc: "2641", debit: 1500, credit: 0 },
+        { acc: "2440", debit: 0, credit: 1500 },
+      ]);
+      const result = calculateSkVatDeclaration([purchase], accounts);
+      expect(result.ruta48).toBe(1500);
+      expect(result.ruta49).toBe(-1500);
+    });
+
+    it("does not automatically include other 264x accounts", () => {
+      const voucher = makeVoucher("v3", 3, "Övrig moms", "2025-01-26", [
+        { acc: "2645", debit: 1500, credit: 0 },
+        { acc: "2440", debit: 0, credit: 1500 },
+      ]);
+      const result = calculateSkVatDeclaration([voucher], accounts);
+      expect(result.ruta48).toBe(0);
+      expect(result.ruta49).toBe(0);
+    });
+
+    it("nets 2640 and 2641 before calculating boxes 48 and 49", () => {
+      const correction = makeVoucher("v3", 3, "Korrigering", "2025-01-26", [
+        { acc: "2641", debit: 1500, credit: 0 },
+        { acc: "2640", debit: 0, credit: 500 },
+        { acc: "2440", debit: 0, credit: 1000 },
+      ]);
+      const result = calculateSkVatDeclaration([...vouchers, correction], accounts);
+      expect(result.ruta48).toBe(3000);
+      expect(result.ruta49).toBe(-500);
+      expect(result.boxes).toContainEqual({
+        box: 48,
+        label: "Ingående moms att dra av",
+        amount: 3000,
+      });
+    });
+
+    it("offsets a credit balance on 2641 against debit on 2640", () => {
+      const correction = makeVoucher("v3", 3, "Korrigering", "2025-01-26", [
+        { acc: "2440", debit: 500, credit: 0 },
+        { acc: "2641", debit: 0, credit: 500 },
+      ]);
+      const result = calculateSkVatDeclaration([...vouchers, correction], accounts);
+      expect(result.ruta48).toBe(1500);
+      expect(result.ruta49).toBe(1000);
     });
   });
 

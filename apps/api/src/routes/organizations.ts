@@ -66,6 +66,7 @@ export async function organizationRoutes(fastify: FastifyInstance) {
         name: a.name,
         type: a.type,
         isVatAccount: a.isVatAccount,
+        vatBox: a.vatBox ?? null,
       })),
       userId,
     );

@@ -97,6 +97,7 @@ describe("toAccount", () => {
     name: "Kassa",
     type: "ASSET",
     isVatAccount: false,
+    vatBox: null,
     isActive: true,
     createdAt: now,
     updatedAt: now,
@@ -109,6 +110,7 @@ describe("toAccount", () => {
       name: "Kassa",
       type: "ASSET",
       isVatAccount: false,
+      vatBox: null,
       isActive: true,
     });
   });
@@ -130,6 +132,13 @@ describe("toAccount", () => {
     const inactive = { ...prismaAccount, isActive: false };
     const result = toAccount(inactive as unknown as AccountRow);
     expect(result.isActive).toBe(false);
+  });
+
+  it("preserves configured VAT boxes and rejects invalid stored values", () => {
+    const mapped = { ...prismaAccount, vatBox: "48" };
+    expect(toAccount(mapped as unknown as AccountRow).vatBox).toBe("48");
+    const invalid = { ...prismaAccount, vatBox: "invalid" };
+    expect(() => toAccount(invalid as unknown as AccountRow)).toThrow("Ogiltig momskoppling");
   });
 });
 

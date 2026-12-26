@@ -1,5 +1,6 @@
 import type { Account } from "../types/account.js";
 import type { Voucher } from "../types/voucher.js";
+import { calculateVatReport } from "./vat-report.js";
 
 /**
  * SKV Momsdeklaration (Skattedeklaration moms, blankett SKV 4700)
@@ -10,14 +11,7 @@ import type { Voucher } from "../types/voucher.js";
  * All amounts are in öre internally; the API layer converts to whole kronor
  * (standard for SKV declarations).
  *
- * Account mapping (BAS 2024 simplified):
- *   2610 → Utgående moms 25%  (ruta 10)
- *   2620 → Utgående moms 12%  (ruta 11)
- *   2630 → Utgående moms 6%   (ruta 12)
- *   2640 → Ingående moms      (ruta 48)
- *
- * Tax bases (ruta 05) are back-calculated from VAT amounts:
- *   2610 / 0.25 + 2620 / 0.12 + 2630 / 0.06
+ * Account mappings are configured per organization.
  */
 
 // ── SKV box definitions ─────────────────────────────────────
@@ -107,14 +101,8 @@ export interface SkVatDeclaration {
 
   /** Structured list of all non-zero boxes for rendering */
   readonly boxes: readonly SkVatBox[];
+  readonly unmappedAccounts: readonly string[];
 }
-
-// ── Account constants ───────────────────────────────────────
-
-const ACCOUNT_OUTPUT_VAT_25 = "2610";
-const ACCOUNT_OUTPUT_VAT_12 = "2620";
-const ACCOUNT_OUTPUT_VAT_6 = "2630";
-const ACCOUNT_INPUT_VAT = "2640";
 
 // ── Helpers ─────────────────────────────────────────────────
 
@@ -138,16 +126,15 @@ function aggregateBalances(vouchers: readonly Voucher[]): Map<string, number> {
  * Get credit balance for an account (output VAT accounts have natural
  * credit balance — positive means tax to report).
  */
-function creditBalance(balances: Map<string, number>, account: string): number {
-  return Math.max(0, balances.get(account) ?? 0);
-}
-
-/**
- * Get debit balance for an account (input VAT has natural debit balance).
- */
-function debitBalance(balances: Map<string, number>, account: string): number {
-  const raw = balances.get(account) ?? 0;
-  return Math.max(0, -raw); // debit balance is stored as negative credit
+function balanceForBox(
+  balances: Map<string, number>,
+  accounts: readonly Account[],
+  box: Account["vatBox"],
+): number {
+  return accounts.reduce(
+    (sum, account) => sum + (account.vatBox === box ? (balances.get(account.number) ?? 0) : 0),
+    0,
+  );
 }
 
 /**
@@ -173,25 +160,25 @@ function taxBase(vatAmount: number, rate: number): number {
  * can be shown as optional fields in the UI for manual override.
  *
  * @param vouchers - All vouchers for the period
- * @param _accounts - Account list (reserved for future account-type logic)
+ * @param accounts - Account list with VAT box mappings
  * @returns Complete SkVatDeclaration with all boxes
  */
 export function calculateSkVatDeclaration(
   vouchers: readonly Voucher[],
-  _accounts: readonly Account[],
+  accounts: readonly Account[],
 ): SkVatDeclaration {
   const balances = aggregateBalances(vouchers);
 
   // ── Output VAT (ruta 10–12) ──
-  const ruta10 = creditBalance(balances, ACCOUNT_OUTPUT_VAT_25);
-  const ruta11 = creditBalance(balances, ACCOUNT_OUTPUT_VAT_12);
-  const ruta12 = creditBalance(balances, ACCOUNT_OUTPUT_VAT_6);
+  const ruta10 = balanceForBox(balances, accounts, "10");
+  const ruta11 = balanceForBox(balances, accounts, "11");
+  const ruta12 = balanceForBox(balances, accounts, "12");
 
   // ── Tax base (ruta 05) — back-calculated from VAT amounts ──
   const ruta05 = taxBase(ruta10, 0.25) + taxBase(ruta11, 0.12) + taxBase(ruta12, 0.06);
 
   // ── Input VAT (ruta 48) ──
-  const ruta48 = debitBalance(balances, ACCOUNT_INPUT_VAT);
+  const ruta48 = -balanceForBox(balances, accounts, "48") || 0;
 
   // ── EU / special boxes — default 0 for simplified bookkeeping ──
   const ruta06 = 0;
@@ -202,10 +189,10 @@ export function calculateSkVatDeclaration(
   const ruta22 = 0;
   const ruta23 = 0;
   const ruta24 = 0;
-  const ruta30 = 0;
-  const ruta31 = 0;
-  const ruta32 = 0;
-  const ruta33 = 0;
+  const ruta30 = balanceForBox(balances, accounts, "30");
+  const ruta31 = balanceForBox(balances, accounts, "31");
+  const ruta32 = balanceForBox(balances, accounts, "32");
+  const ruta33 = balanceForBox(balances, accounts, "33");
   const ruta35 = 0;
   const ruta36 = 0;
   const ruta37 = 0;
@@ -214,7 +201,7 @@ export function calculateSkVatDeclaration(
   const ruta40 = 0;
   const ruta41 = 0;
   const ruta42 = 0;
-  const ruta50 = 0;
+  const ruta50 = balanceForBox(balances, accounts, "50");
 
   // ── Result (ruta 49) ──
   // SKV formula: 10 + 11 + 12 + 30 + 31 + 32 + 33 + 50 − 48
@@ -285,5 +272,6 @@ export function calculateSkVatDeclaration(
     ruta50,
     generatedAt: new Date(),
     boxes,
+    unmappedAccounts: calculateVatReport(vouchers, accounts).unmappedAccounts,
   };
 }

@@ -238,6 +238,7 @@ describe("Report routes", () => {
         name: "Utgående moms 25%",
         type: "LIABILITY",
         isVatAccount: true,
+        vatBox: "10",
         isActive: true,
       },
       {
@@ -245,6 +246,7 @@ describe("Report routes", () => {
         name: "Ingående moms",
         type: "LIABILITY",
         isVatAccount: true,
+        vatBox: "48",
         isActive: true,
       },
       {
@@ -323,6 +325,68 @@ describe("Report routes", () => {
       expect(data.ruta49).toBe(5);
       expect(data.generatedAt).toBeDefined();
       expect(data.boxes).toBeDefined();
+    });
+
+    it("includes 2641 in both VAT reports for the selected period", async () => {
+      const purchase: Voucher = {
+        ...vatVouchers[1]!,
+        id: "v3",
+        date: new Date("2024-05-01"),
+        lines: [
+          { id: "l7", voucherId: "v3", accountNumber: "2641", debit: 2500, credit: 0 },
+          { id: "l8", voucherId: "v3", accountNumber: "2440", debit: 0, credit: 2500 },
+        ],
+      };
+      repos.vouchers.findByFiscalYear.mockResolvedValue([...vatVouchers, purchase]);
+      repos.accounts.findByOrganization.mockResolvedValue([
+        ...vatAccounts,
+        {
+          number: "2641",
+          name: "Debiterad ingående moms",
+          type: "LIABILITY",
+          isVatAccount: true,
+          vatBox: "48",
+          isActive: true,
+        },
+      ]);
+      const query = `fiscalYearId=${fyId}&startDate=2024-05-01&endDate=2024-05-31`;
+
+      const report = await app.inject({
+        method: "GET",
+        url: `/api/organizations/${orgId}/reports/vat?${query}`,
+      });
+      expect(report.statusCode).toBe(200);
+      expect(JSON.parse(report.body).data).toMatchObject({
+        inputVat: [{ accountNumber: "2641", accountName: "Debiterad ingående moms", amount: 25 }],
+        totalInputVat: 25,
+        vatPayable: -25,
+      });
+
+      const declaration = await app.inject({
+        method: "GET",
+        url: `/api/organizations/${orgId}/reports/vat-declaration?${query}`,
+      });
+      expect(declaration.statusCode).toBe(200);
+      expect(JSON.parse(declaration.body).data).toMatchObject({ ruta48: 25, ruta49: -25 });
+    });
+
+    it("returns warnings in both reports for used unmapped VAT accounts", async () => {
+      const purchase = vatVouchers[1]!;
+      repos.vouchers.findByFiscalYear.mockResolvedValue(vatVouchers);
+      repos.accounts.findByOrganization.mockResolvedValue(
+        vatAccounts.map((account) =>
+          account.number === "2640" ? { ...account, vatBox: null } : account,
+        ),
+      );
+      expect(purchase.lines.some((line) => line.accountNumber === "2640")).toBe(true);
+      for (const path of ["vat", "vat-declaration"]) {
+        const res = await app.inject({
+          method: "GET",
+          url: `/api/organizations/${orgId}/reports/${path}?fiscalYearId=${fyId}`,
+        });
+        expect(res.statusCode).toBe(200);
+        expect(JSON.parse(res.body).data.unmappedAccounts).toEqual(["2640"]);
+      }
     });
 
     it("returns zero declaration when no VAT activity", async () => {
