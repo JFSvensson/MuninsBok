@@ -39,7 +39,7 @@
   "devDependencies": {
     "@muninsbok/core": "workspace:*",
     "@types/pg": "^8.23.1",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "vitest": "^5.0.3"
   }
